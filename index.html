@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#090d16" />
+    <title>NEON BREACH — Arena Shooter</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./style.css" />
+    <script type="module" src="./game.js"></script>
+  </head>
+  <body>
+    <main id="game">
+      <div id="scene"></div>
+      <div class="vignette"></div>
+      <div class="scanlines"></div>
+
+      <header class="topbar">
+        <div class="brand"><span class="brand-mark">N</span><span>NEON <b>BREACH</b></span></div>
+        <div class="wave-label">SECTOR <span id="wave">01</span></div>
+        <div class="score-label">SCORE <span id="score">000000</span></div>
+      </header>
+
+      <section class="hud" aria-label="ゲーム情報">
+        <div class="status-card">
+          <div class="stat-heading"><span class="status-dot"></span> VITALS <span id="health-number">100</span></div>
+          <div class="meter"><div id="health-bar" class="meter-fill health-fill"></div></div>
+          <div class="stat-caption">COMBAT READY</div>
+        </div>
+        <div class="ammo-card">
+          <div class="ammo-main"><span id="ammo">12</span><span class="ammo-divider">/</span><span id="reserve">72</span></div>
+          <div class="ammo-caption">PULSE RIFLE <span id="reload-label"></span></div>
+        </div>
+      </section>
+
+      <div id="wave-banner" class="wave-banner"></div>
+      <div id="hit-marker" class="hit-marker">×</div>
+      <div class="crosshair"><i></i><i></i><i></i><i></i><b></b></div>
+      <div class="touch-controls" aria-label="タッチ操作">
+        <div class="move-pad" aria-label="移動">
+          <button type="button" data-key="KeyW" aria-label="前進">▲</button>
+          <button type="button" data-key="KeyA" aria-label="左移動">◀</button>
+          <button type="button" data-key="KeyS" aria-label="後退">▼</button>
+          <button type="button" data-key="KeyD" aria-label="右移動">▶</button>
+        </div>
+        <div class="touch-actions">
+          <button id="reload-touch" type="button">RELOAD</button>
+          <button id="fire-touch" type="button">FIRE</button>
+        </div>
+        <div class="look-tip">画面をなぞって照準</div>
+      </div>
+
+      <div id="overlay" class="overlay">
+        <div class="overlay-card">
+          <div class="eyebrow"><span></span> COMBAT SIMULATION // 2089</div>
+          <h1 id="overlay-title">NEON<br /><em>BREACH</em></h1>
+          <p id="overlay-copy">アリーナに侵入したドローンを排除し、<br />できるだけ長く生き残れ。</p>
+          <button id="start-button" type="button">ミッション開始 <span>→</span></button>
+          <div class="controls">
+            <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>移動</span></div>
+            <div><kbd>マウス</kbd><span>照準</span></div>
+            <div><kbd>クリック</kbd><span>射撃</span></div>
+            <div><kbd>R</kbd><span>リロード</span></div>
+            <div><kbd>ESC</kbd><span>一時停止</span></div>
+          </div>
+          <div class="overlay-foot">BEST SCORE <span id="best-score">000000</span><span class="foot-sep">/</span> WEBGL ARENA</div>
+        </div>
+      </div>
+
+      <div class="bottom-tip">MOVE <b>W A S D</b><span>•</span> AIM <b>MOUSE</b><span>•</span> FIRE <b>CLICK</b></div>
+    </main>
+  </body>
+</html>
