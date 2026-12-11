@@ -48,6 +48,7 @@ const player = { x: 10.5, y: 10.5, angle: -Math.PI / 2, health: 100, score: 0, a
 const enemies = [];
 const keys = new Set();
 const depthBuffer = [];
+const stickInput = { x: 0, y: 0 };
 let active = false;
 let gameOver = false;
 let reloading = false;
@@ -230,7 +231,7 @@ function startGame() {
   if (gameOver || player.wave === 0) resetGame();
   active = true;
   overlay.classList.add("hidden");
-  if (innerWidth > 650 && !matchMedia("(pointer: coarse)").matches) canvas.requestPointerLock?.();
+  if (innerWidth > 1024 && !matchMedia("(any-pointer: coarse)").matches) canvas.requestPointerLock?.();
 }
 
 function renderWorld(width, height) {
@@ -428,6 +429,8 @@ function update(delta) {
   if (keys.has("KeyS")) { moveX -= forwardX; moveY -= forwardY; }
   if (keys.has("KeyD")) { moveX += rightX; moveY += rightY; }
   if (keys.has("KeyA")) { moveX -= rightX; moveY -= rightY; }
+  moveX += rightX * stickInput.x - forwardX * stickInput.y;
+  moveY += rightY * stickInput.x - forwardY * stickInput.y;
   if (moveX || moveY) {
     const magnitude = Math.hypot(moveX, moveY);
     const sprint = keys.has("Space") ? 1.55 : 1;
@@ -519,18 +522,40 @@ canvas.addEventListener("pointercancel", () => { touchLookX = null; });
 document.addEventListener("mousedown", (event) => {
   if (event.button === 0 && document.pointerLockElement === canvas) shoot();
 });
-document.querySelectorAll(".move-pad [data-key]").forEach((button) => {
-  const key = button.dataset.key;
-  button.addEventListener("pointerdown", (event) => {
-    event.preventDefault();
-    keys.add(key);
-    button.setPointerCapture(event.pointerId);
-  });
-  const release = () => keys.delete(key);
-  button.addEventListener("pointerup", release);
-  button.addEventListener("pointercancel", release);
-  button.addEventListener("lostpointercapture", release);
+const moveStick = document.querySelector("#move-stick");
+const stickKnob = document.querySelector(".stick-knob");
+let stickPointerId = null;
+function updateStick(event) {
+  const rect = moveStick.getBoundingClientRect();
+  const radius = rect.width * 0.36;
+  const dx = event.clientX - (rect.left + rect.width / 2);
+  const dy = event.clientY - (rect.top + rect.height / 2);
+  const distance = Math.hypot(dx, dy);
+  const scale = distance > radius ? radius / distance : 1;
+  const knobX = dx * scale;
+  const knobY = dy * scale;
+  stickInput.x = knobX / radius;
+  stickInput.y = knobY / radius;
+  stickKnob.style.transform = `translate(calc(-50% + ${knobX}px), calc(-50% + ${knobY}px))`;
+}
+moveStick.addEventListener("pointerdown", (event) => {
+  event.preventDefault();
+  stickPointerId = event.pointerId;
+  moveStick.setPointerCapture(event.pointerId);
+  updateStick(event);
 });
+moveStick.addEventListener("pointermove", (event) => {
+  if (event.pointerId === stickPointerId) updateStick(event);
+});
+function releaseStick() {
+  stickPointerId = null;
+  stickInput.x = 0;
+  stickInput.y = 0;
+  stickKnob.style.transform = "translate(-50%, -50%)";
+}
+moveStick.addEventListener("pointerup", releaseStick);
+moveStick.addEventListener("pointercancel", releaseStick);
+moveStick.addEventListener("lostpointercapture", releaseStick);
 document.querySelector("#fire-touch").addEventListener("pointerdown", (event) => {
   event.preventDefault();
   shoot();
