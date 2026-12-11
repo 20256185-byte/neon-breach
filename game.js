@@ -230,7 +230,7 @@ function startGame() {
   if (gameOver || player.wave === 0) resetGame();
   active = true;
   overlay.classList.add("hidden");
-  if (!matchMedia("(pointer: coarse)").matches) canvas.requestPointerLock?.();
+  if (innerWidth > 650 && !matchMedia("(pointer: coarse)").matches) canvas.requestPointerLock?.();
 }
 
 function renderWorld(width, height) {
