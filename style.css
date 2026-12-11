@@ -222,7 +222,7 @@ kbd { padding: 4px 5px; border: 1px solid rgba(158, 182, 203, .26); color: #c1ce
   .controls { gap: 8px; }
 }
 
-@media (max-width: 650px) and (pointer: coarse) {
+@media (max-width: 650px) {
   .touch-controls { display: block; position: absolute; inset: 0; pointer-events: none; }
   .move-pad {
     position: absolute;
