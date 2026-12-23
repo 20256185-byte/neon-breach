@@ -256,6 +256,8 @@
         let shipAnchor, playerShip, thrusterGlowMeshes = [];
         let dustPoints, dustGeo, starField;
         let beaconObject, planetClouds, planetAtmosphere, planetSurface;
+        let planetCenter;
+        const planetCollisionRadius = 3380;
         const clock = new THREE.Clock();
 
         let isPlaying = false;
@@ -518,7 +520,8 @@
 
         function buildEnvironment() {
             const planetGroup = new THREE.Group();
-            planetGroup.position.set(1100, -1650, -5600);
+            planetCenter = new THREE.Vector3(1100, -1650, -5600);
+            planetGroup.position.copy(planetCenter);
             scene.add(planetGroup);
             const planetGeometry = new THREE.SphereGeometry(3200, 96, 64);
             planetSurface = new THREE.Mesh(planetGeometry, new THREE.MeshStandardMaterial({
@@ -583,8 +586,8 @@
                     depthWrite: false
                 })));
             };
-            addStarLayer(7200, 9000, 2.2, 0xb9d8ff);
-            addStarLayer(360, 8600, 3.2, 0xffffff, 0.5);
+            addStarLayer(2700, 9000, 1.8, 0xb9d8ff);
+            addStarLayer(120, 8600, 2.6, 0xffffff, 0.5);
             scene.add(starField);
 
             dustGeo = new THREE.BufferGeometry();
@@ -873,6 +876,14 @@
                 // 移動適用
                 shipAnchor.translateZ(-state.speed * dt);
                 shipAnchor.translateX(state.strafe * dt);
+                const planetOffset = shipAnchor.position.clone().sub(planetCenter);
+                const planetDistance = planetOffset.length();
+                if (planetDistance < planetCollisionRadius) {
+                    if (planetDistance === 0) planetOffset.set(0, 0, 1);
+                    shipAnchor.position.copy(planetCenter).add(
+                        planetOffset.normalize().multiplyScalar(planetCollisionRadius)
+                    );
+                }
 
                 if (dustPoints) {
                     const positions = dustGeo.attributes.position.array;
