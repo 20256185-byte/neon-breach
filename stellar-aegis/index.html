@@ -254,7 +254,7 @@
         let scene, camera, renderer, composer;
         let useBloom = false;
         let shipAnchor, playerShip, thrusterGlowMeshes = [];
-        let dustPoints, dustGeo;
+        let dustPoints, dustGeo, starField;
         let beaconObject, planetClouds, planetAtmosphere, planetSurface;
         const clock = new THREE.Clock();
 
@@ -564,11 +564,28 @@
             );
             planetGroup.add(planetAtmosphere);
 
-            const starGeo = new THREE.BufferGeometry();
-            const starPos = new Float32Array(3200 * 3);
-            for (let i = 0; i < 3200 * 3; i++) starPos[i] = (Math.random() - 0.5) * 18000;
-            starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
-            scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xe6f4ff, size: 2.8, transparent: true, opacity: 0.9 })));
+            starField = new THREE.Group();
+            const addStarLayer = (count, radius, size, color, phase = 0) => {
+                const positions = new Float32Array(count * 3);
+                const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+                for (let i = 0; i < count; i++) {
+                    const y = 1 - 2 * (i + 0.5) / count;
+                    const ring = Math.sqrt(1 - y * y);
+                    const angle = (i + phase) * goldenAngle;
+                    positions[i * 3] = Math.cos(angle) * ring * radius;
+                    positions[i * 3 + 1] = y * radius;
+                    positions[i * 3 + 2] = Math.sin(angle) * ring * radius;
+                }
+                const geometry = new THREE.BufferGeometry();
+                geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+                starField.add(new THREE.Points(geometry, new THREE.PointsMaterial({
+                    color, size, sizeAttenuation: false, transparent: true, opacity: 0.88,
+                    depthWrite: false
+                })));
+            };
+            addStarLayer(7200, 9000, 2.2, 0xb9d8ff);
+            addStarLayer(360, 8600, 3.2, 0xffffff, 0.5);
+            scene.add(starField);
 
             dustGeo = new THREE.BufferGeometry();
             const dustPos = new Float32Array(450 * 3);
@@ -1000,6 +1017,7 @@
                 updateMarkers();
             }
 
+            if (starField) starField.position.copy(camera.position);
             if (planetSurface) planetSurface.rotation.y += dt * 0.003;
             if (planetClouds) planetClouds.rotation.y += dt * 0.005;
             if (useBloom && composer) composer.render(); else renderer.render(scene, camera);
