@@ -694,15 +694,24 @@
                 const wings = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.32, 2.2), new THREE.MeshStandardMaterial({ color: 0xcc2233 })); wings.position.set(0, 0, 1.2);
                 const glow = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.4, 8), new THREE.MeshBasicMaterial({ color: 0xff3344 })); glow.rotation.x = Math.PI / 2; glow.position.set(0, 0, 3.8);
                 enemy.add(body, wings, glow);
-                const laneX = ((i % 3) - 1) * 82 + (Math.random() - 0.5) * 24;
-                const laneY = (Math.floor(i / 3) === 0 ? -32 : 32) + (Math.random() - 0.5) * 18;
-                const forwardOffset = 300 + Math.random() * 65;
-                const localSpawn = new THREE.Vector3(laneX, laneY, -forwardOffset).applyQuaternion(shipAnchor.quaternion);
+                const initialAzimuth = (i / count) * Math.PI * 2 + Math.random() * 0.35;
+                const initialElevation = (Math.random() - 0.5) * 0.8;
+                const orbitRadius = 340 + Math.random() * 210;
+                const localSpawn = new THREE.Vector3(
+                    Math.sin(initialAzimuth) * Math.cos(initialElevation) * orbitRadius,
+                    Math.sin(initialElevation) * orbitRadius,
+                    -Math.cos(initialAzimuth) * Math.cos(initialElevation) * orbitRadius
+                ).applyQuaternion(shipAnchor.quaternion);
                 enemy.position.copy(shipAnchor.position).add(localSpawn);
                 scene.add(enemy);
                 enemies.push({
                     mesh: enemy, hp: 4, lastFire: 0.8 + Math.random() * 1.6,
-                    laneX, laneY, forwardOffset, followRate: 14
+                    orbitPhase: initialAzimuth,
+                    orbitElevation: initialElevation,
+                    orbitRadius,
+                    orbitSpeed: (Math.random() < 0.5 ? -1 : 1) * (0.32 + Math.random() * 0.38),
+                    elevationPhase: Math.random() * Math.PI * 2,
+                    moveSpeed: 210 + Math.random() * 70
                 });
             }
         }
@@ -916,12 +925,18 @@
                     const toP = new THREE.Vector3().subVectors(shipAnchor.position, e.mesh.position);
                     const dir = toP.clone().normalize();
                     e.mesh.quaternion.slerp(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,-1), dir), dt * 4.2);
-                    const formationTarget = new THREE.Vector3(
-                        e.laneX,
-                        e.laneY,
-                        -e.forwardOffset
+                    const orbitAngle = e.orbitPhase + clock.elapsedTime * e.orbitSpeed;
+                    const elevation = e.orbitElevation + Math.sin(clock.elapsedTime * 0.7 + e.elevationPhase) * 0.38;
+                    const orbitTarget = new THREE.Vector3(
+                        Math.sin(orbitAngle) * Math.cos(elevation) * e.orbitRadius,
+                        Math.sin(elevation) * e.orbitRadius,
+                        -Math.cos(orbitAngle) * Math.cos(elevation) * e.orbitRadius
                     ).applyQuaternion(shipAnchor.quaternion).add(shipAnchor.position);
-                    e.mesh.position.lerp(formationTarget, 1 - Math.exp(-e.followRate * dt));
+                    const toOrbitTarget = orbitTarget.sub(e.mesh.position);
+                    const targetDistance = toOrbitTarget.length();
+                    if (targetDistance > 0.01) {
+                        e.mesh.position.addScaledVector(toOrbitTarget, Math.min(1, e.moveSpeed * dt / targetDistance));
+                    }
                     if (toP.length() < 460 && e.lastFire <= 0) {
                         const l = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 9, 6).rotateX(Math.PI/2), new THREE.MeshBasicMaterial({ color: 0xff2b3c }));
                         l.position.copy(e.mesh.position); l.quaternion.copy(e.mesh.quaternion); scene.add(l); enemyLasers.push({ mesh: l, life: 2.2 }); e.lastFire = 1.15 + Math.random()*1.2;
