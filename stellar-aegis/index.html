@@ -694,24 +694,31 @@
                 const wings = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.32, 2.2), new THREE.MeshStandardMaterial({ color: 0xcc2233 })); wings.position.set(0, 0, 1.2);
                 const glow = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.4, 8), new THREE.MeshBasicMaterial({ color: 0xff3344 })); glow.rotation.x = Math.PI / 2; glow.position.set(0, 0, 3.8);
                 enemy.add(body, wings, glow);
-                const initialAzimuth = (i / count) * Math.PI * 2 + Math.random() * 0.35;
-                const initialElevation = (Math.random() - 0.5) * 0.8;
-                const orbitRadius = 340 + Math.random() * 210;
+                const flightPath = {
+                    sidePhase: Math.random() * Math.PI * 2,
+                    altitudePhase: Math.random() * Math.PI * 2,
+                    depthPhase: Math.random() * Math.PI * 2,
+                    sideRate: (Math.random() < 0.5 ? -1 : 1) * (0.55 + Math.random() * 0.55),
+                    altitudeRate: (Math.random() < 0.5 ? -1 : 1) * (0.4 + Math.random() * 0.45),
+                    depthRate: (Math.random() < 0.5 ? -1 : 1) * (0.35 + Math.random() * 0.4),
+                    sideRange: 120 + Math.random() * 125,
+                    altitudeCenter: (Math.random() - 0.5) * 100,
+                    altitudeRange: 45 + Math.random() * 75,
+                    forwardDistance: 330 + Math.random() * 210,
+                    depthRange: 35 + Math.random() * 55,
+                    moveSpeed: 210 + Math.random() * 70
+                };
+                const time = clock.elapsedTime;
                 const localSpawn = new THREE.Vector3(
-                    Math.sin(initialAzimuth) * Math.cos(initialElevation) * orbitRadius,
-                    Math.sin(initialElevation) * orbitRadius,
-                    -Math.cos(initialAzimuth) * Math.cos(initialElevation) * orbitRadius
+                    Math.sin(time * flightPath.sideRate + flightPath.sidePhase) * flightPath.sideRange,
+                    flightPath.altitudeCenter + Math.sin(time * flightPath.altitudeRate + flightPath.altitudePhase) * flightPath.altitudeRange,
+                    -flightPath.forwardDistance + Math.sin(time * flightPath.depthRate + flightPath.depthPhase) * flightPath.depthRange
                 ).applyQuaternion(shipAnchor.quaternion);
                 enemy.position.copy(shipAnchor.position).add(localSpawn);
                 scene.add(enemy);
                 enemies.push({
                     mesh: enemy, hp: 4, lastFire: 0.8 + Math.random() * 1.6,
-                    orbitPhase: initialAzimuth,
-                    orbitElevation: initialElevation,
-                    orbitRadius,
-                    orbitSpeed: (Math.random() < 0.5 ? -1 : 1) * (0.32 + Math.random() * 0.38),
-                    elevationPhase: Math.random() * Math.PI * 2,
-                    moveSpeed: 210 + Math.random() * 70
+                    ...flightPath
                 });
             }
         }
@@ -925,17 +932,16 @@
                     const toP = new THREE.Vector3().subVectors(shipAnchor.position, e.mesh.position);
                     const dir = toP.clone().normalize();
                     e.mesh.quaternion.slerp(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,-1), dir), dt * 4.2);
-                    const orbitAngle = e.orbitPhase + clock.elapsedTime * e.orbitSpeed;
-                    const elevation = e.orbitElevation + Math.sin(clock.elapsedTime * 0.7 + e.elevationPhase) * 0.38;
-                    const orbitTarget = new THREE.Vector3(
-                        Math.sin(orbitAngle) * Math.cos(elevation) * e.orbitRadius,
-                        Math.sin(elevation) * e.orbitRadius,
-                        -Math.cos(orbitAngle) * Math.cos(elevation) * e.orbitRadius
+                    const time = clock.elapsedTime;
+                    const flightTarget = new THREE.Vector3(
+                        Math.sin(time * e.sideRate + e.sidePhase) * e.sideRange,
+                        e.altitudeCenter + Math.sin(time * e.altitudeRate + e.altitudePhase) * e.altitudeRange,
+                        -e.forwardDistance + Math.sin(time * e.depthRate + e.depthPhase) * e.depthRange
                     ).applyQuaternion(shipAnchor.quaternion).add(shipAnchor.position);
-                    const toOrbitTarget = orbitTarget.sub(e.mesh.position);
-                    const targetDistance = toOrbitTarget.length();
+                    const toTarget = flightTarget.sub(e.mesh.position);
+                    const targetDistance = toTarget.length();
                     if (targetDistance > 0.01) {
-                        e.mesh.position.addScaledVector(toOrbitTarget, Math.min(1, e.moveSpeed * dt / targetDistance));
+                        e.mesh.position.addScaledVector(toTarget, Math.min(1, e.moveSpeed * dt / targetDistance));
                     }
                     if (toP.length() < 460 && e.lastFire <= 0) {
                         const l = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 9, 6).rotateX(Math.PI/2), new THREE.MeshBasicMaterial({ color: 0xff2b3c }));
