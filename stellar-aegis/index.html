@@ -1,0 +1,983 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <link rel="icon" href="data:,">
+    <title>Stellar Aegis: Dual-Touch Edition</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-touch-callout: none;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #02050c;
+            font-family: 'Rajdhani', sans-serif;
+            color: #fff;
+            touch-action: none;
+        }
+
+        canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+            touch-action: none;
+        }
+
+        /* --- HUD (EVERSPACE 2 Style - 視覚デザイン維持) --- */
+        #hud {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            pointer-events: none;
+            z-index: 10;
+            display: none;
+        }
+
+        #damage-vignette {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            background: radial-gradient(circle at center, transparent 48%, rgba(255, 30, 50, 0.55) 100%);
+            opacity: 0;
+            transition: opacity 0.12s ease-out;
+        }
+
+        .mission-panel {
+            position: absolute;
+            top: 22px; left: 26px;
+            font-size: 15px;
+            letter-spacing: 0.8px;
+            color: rgba(235, 245, 255, 0.92);
+            text-shadow: 0 0 8px rgba(0, 180, 255, 0.45);
+        }
+        .mission-sub {
+            font-size: 12px;
+            color: rgba(160, 210, 240, 0.78);
+            margin-top: 3px;
+            letter-spacing: 1px;
+        }
+
+        .top-right-panel {
+            position: absolute;
+            top: 20px; right: 26px;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 6px;
+        }
+        .xp-row { display: flex; align-items: center; gap: 10px; }
+        .xp-text { font-size: 14px; color: rgba(230, 245, 255, 0.92); letter-spacing: 1px; text-shadow: 0 0 8px rgba(0, 200, 255, 0.35); }
+        .level-box { border: 1px solid rgba(255, 255, 255, 0.65); background: rgba(10, 22, 38, 0.55); padding: 1px 7px; font-size: 14px; font-weight: 700; letter-spacing: 1px; }
+        .credits-text { font-size: 13px; color: rgba(255, 225, 130, 0.92); letter-spacing: 1px; }
+        .cruise-badge { display: flex; align-items: center; gap: 6px; font-size: 12px; color: rgba(220, 240, 255, 0.85); letter-spacing: 0.8px; margin-top: 2px; }
+        .cruise-key { border: 1px solid rgba(255, 255, 255, 0.55); background: rgba(15, 30, 48, 0.6); padding: 0 5px; font-weight: 700; font-size: 11px; }
+
+        .reticle-container {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            width: 340px; height: 340px;
+        }
+        .reticle-outer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 1px solid rgba(0, 255, 255, 0.12); border-radius: 50%; }
+        .reticle-inner {
+            position: absolute; top: 18%; left: 18%; width: 64%; height: 64%;
+            border-left: 2px solid rgba(110, 235, 255, 0.85);
+            border-right: 2px solid rgba(255, 120, 100, 0.72);
+            border-radius: 50%;
+            filter: drop-shadow(0 0 6px rgba(0, 255, 255, 0.45));
+            transition: transform 0.15s ease-out, border-color 0.15s;
+        }
+        .reticle-inner.locked {
+            transform: scale(0.92);
+            border-left-color: #00ffff;
+            border-right-color: #ff4455;
+            filter: drop-shadow(0 0 12px rgba(255, 80, 80, 0.75));
+        }
+        .reticle-center { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 7px; height: 7px; background: #fff; border-radius: 50%; box-shadow: 0 0 10px #fff, 0 0 18px #00ffff; }
+        .reticle-center::before, .reticle-center::after { content: ''; position: absolute; background: rgba(0, 255, 255, 0.82); }
+        .reticle-center::before { top: 50%; left: -18px; right: -18px; height: 1px; }
+        .reticle-center::after { left: 50%; top: -18px; bottom: -18px; width: 1px; }
+
+        .object-nearby { position: absolute; top: 12%; left: 50%; transform: translateX(-50%); text-align: center; text-shadow: 0 0 10px rgba(0, 200, 255, 0.65); }
+        .object-nearby-title { font-size: 13px; letter-spacing: 2.2px; color: rgba(210, 245, 255, 0.92); }
+        .object-nearby-dist { font-size: 16px; font-weight: 700; letter-spacing: 1.5px; color: #9beeff; margin-top: 2px; }
+
+        .speed-container { position: absolute; bottom: 14%; left: 50%; transform: translateX(-50%); width: 240px; display: flex; flex-direction: column; align-items: center; }
+        .speed-bar-bg { width: 100%; height: 4px; background: rgba(255, 255, 255, 0.18); position: relative; overflow: hidden; }
+        .speed-bar-fill { height: 100%; width: 30%; background: #00ffff; box-shadow: 0 0 10px #00ffff; transition: width 0.08s linear, background-color 0.15s; }
+        .speed-text { font-size: 13px; letter-spacing: 2px; color: rgba(255, 255, 255, 0.85); margin-top: 4px; }
+
+        .status-container { position: absolute; bottom: 215px; left: 26px; width: 200px; z-index: 10; pointer-events: none; }
+        .status-label { font-size: 12px; font-weight: 700; letter-spacing: 1.2px; margin-bottom: 2px; }
+        .status-bar-bg { width: 100%; height: 7px; background: rgba(255, 255, 255, 0.12); margin-bottom: 8px; border: 1px solid rgba(255, 255, 255, 0.25); }
+        .shield-fill { width: 100%; height: 100%; background: #00ffff; box-shadow: 0 0 10px #00ffff; transition: width 0.15s; }
+        .hull-fill { width: 100%; height: 100%; background: #ff3366; box-shadow: 0 0 10px #ff3366; transition: width 0.15s; }
+
+        .hotbar-left { position: absolute; bottom: 20px; left: 26px; display: flex; gap: 6px; }
+        .hotbar-right { position: absolute; bottom: 20px; right: 26px; display: flex; align-items: flex-end; gap: 6px; }
+        .slot { width: 44px; height: 44px; border: 1px solid rgba(255, 255, 255, 0.42); background: rgba(8, 20, 36, 0.58); display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; backdrop-filter: blur(3px); }
+        .slot.active { border-color: #00ffff; box-shadow: 0 0 10px rgba(0, 255, 255, 0.45); }
+        .slot-key { position: absolute; bottom: -14px; font-size: 10px; color: rgba(255, 255, 255, 0.78); letter-spacing: 0.5px; }
+        .ammo-slot { width: 56px; height: 48px; border: 1px solid rgba(255, 255, 255, 0.48); background: rgba(12, 26, 44, 0.65); display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; color: #d6f7ff; letter-spacing: 0.8px; }
+
+        #markers-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+        .target-marker { position: absolute; transform: translate(-50%, -50%); pointer-events: none; display: flex; flex-direction: column; align-items: center; }
+        .marker-enemy { width: 18px; height: 18px; border: 1.5px solid #ff3b47; box-shadow: 0 0 8px rgba(255, 59, 71, 0.8); transform: rotate(45deg); }
+        .marker-enemy.locked { width: 24px; height: 24px; border: 2px solid #ffaa00; box-shadow: 0 0 14px rgba(255, 170, 0, 0.95); }
+        .marker-obj { width: 14px; height: 14px; border: 1.5px solid #ffd859; background: rgba(255, 216, 89, 0.18); box-shadow: 0 0 8px rgba(255, 216, 89, 0.65); }
+        .marker-dist { font-size: 10px; letter-spacing: 0.8px; margin-top: 6px; color: rgba(255, 230, 230, 0.92); text-shadow: 0 0 4px #000; white-space: nowrap; }
+
+        /* Start Screen */
+        #start-screen {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 6, 14, 0.82);
+            display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 30;
+        }
+        h1 { font-size: 42px; color: #fff; text-shadow: 0 0 18px #00ffff; margin: 0 0 10px 0; letter-spacing: 4px; }
+        p { color: #9ab3c8; margin: 0 0 28px 0; text-align: center; line-height: 1.6; }
+        .start-btn {
+            padding: 14px 38px; font-size: 18px; font-family: inherit; font-weight: 700; background: rgba(0, 255, 255, 0.08);
+            border: 2px solid #00ffff; color: #00ffff; cursor: pointer; text-transform: uppercase; letter-spacing: 2px; transition: 0.2s;
+        }
+        .start-btn:hover, .start-btn:active { background: #00ffff; color: #000; box-shadow: 0 0 22px #00ffff; }
+
+        /* --- Dual-Touch Controls (iPad) --- */
+        #mobile-controls {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 20; display: none;
+        }
+        /* ジョイスティックは並行移動(Translation)専用 */
+        .joystick-base {
+            position: absolute; bottom: 60px; left: 40px; width: 140px; height: 140px;
+            background: rgba(0, 255, 255, 0.06); border: 2px solid rgba(0, 255, 255, 0.28); border-radius: 50%;
+            pointer-events: auto; touch-action: none; box-shadow: inset 0 0 20px rgba(0, 255, 255, 0.08);
+        }
+        .joystick-stick {
+            position: absolute; top: 50%; left: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px;
+            background: rgba(0, 255, 255, 0.42); border: 1.5px solid rgba(190, 255, 255, 0.85); border-radius: 50%;
+            box-shadow: 0 0 16px rgba(0, 255, 255, 0.65); pointer-events: none;
+        }
+        /* 画面全体のスワイプで旋回(Rotation) */
+        #touch-rotation-area {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: auto; touch-action: none;
+        }
+    </style>
+
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "./node_modules/three/build/three.module.min.js",
+            "three/addons/": "./node_modules/three/examples/jsm/"
+        }
+    }
+    </script>
+</head>
+<body>
+
+    <div id="start-screen">
+        <h1>STELLAR AEGIS</h1>
+        <p>Touch Flight Controls<br>Left Stick: Strafe/Thrust | One-Finger Screen Drag: Pitch/Yaw</p>
+        <button class="start-btn" id="start-btn">Launch</button>
+    </div>
+
+    <!-- 旋回操作用オーバーレイ (Joystick以外をカバー) -->
+    <div id="touch-rotation-area" style="display: none;"></div>
+
+    <div id="hud">
+        <div id="damage-vignette"></div>
+        <div id="markers-layer"></div>
+
+        <div class="mission-panel">
+            <div id="ui-mission">[-] Locate the signal's source</div>
+            <div class="mission-sub" id="ui-wave">WAVE 1 · HOSTILES: 6</div>
+        </div>
+
+        <div class="top-right-panel">
+            <div class="xp-row"><span class="xp-text" id="ui-xp">2,156 xp</span><span class="level-box" id="ui-level">04</span></div>
+            <div class="credits-text" id="ui-credits">949 ©</div>
+            <div class="cruise-badge"><span class="cruise-key">F</span><span>Cruise Drive</span></div>
+        </div>
+
+        <div class="reticle-container">
+            <div class="reticle-outer"></div><div class="reticle-inner" id="ui-reticle-inner"></div><div class="reticle-center"></div>
+            <div class="object-nearby"><div class="object-nearby-title" id="ui-nearby-title">OBJECT NEARBY</div><div class="object-nearby-dist" id="ui-nearby-dist">2.3km</div></div>
+        </div>
+
+        <div class="speed-container">
+            <div class="speed-bar-bg"><div class="speed-bar-fill" id="ui-speed-fill"></div></div>
+            <div class="speed-text">THRUST <span id="ui-speed-text">0</span> m/s</div>
+        </div>
+
+        <div class="status-container">
+            <div class="status-label" style="color: #00ffff;">SHIELD</div>
+            <div class="status-bar-bg"><div class="shield-fill" id="ui-shield-fill"></div></div>
+            <div class="status-label" style="color: #ff3366;">HULL</div>
+            <div class="status-bar-bg"><div class="hull-fill" id="ui-hull-fill"></div></div>
+        </div>
+
+        <div class="hotbar-left">
+            <div class="slot active"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#9beeff" stroke-width="1.8"><path d="M4 17L19 5M14 4l6 6M3 20l4-1"/></svg><span class="slot-key">1</span></div>
+            <div class="slot"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#dbeeff" stroke-width="1.7"><path d="M13 2L4 14h7l-1 8 10-12h-7l0-8z"/></svg><span class="slot-key">2</span></div>
+            <div class="slot"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#dbeeff" stroke-width="1.7"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg><span class="slot-key">3</span></div>
+            <div class="slot"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#dbeeff" stroke-width="1.7"><path d="M12 2l3 7h7l-5.5 4.5L18 21l-6-4-6 4 1.5-7.5L2 9h7z"/></svg><span class="slot-key">4</span></div>
+        </div>
+
+        <div class="hotbar-right">
+            <div class="slot"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#cce4ff" stroke-width="1.6"><rect x="5" y="5" width="14" height="14" rx="2"/></svg><span class="slot-key">5</span></div>
+            <div class="slot"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#cce4ff" stroke-width="1.6"><path d="M12 3v18M3 12h18"/></svg><span class="slot-key">6</span></div>
+            <div class="slot"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ff9aa2" stroke-width="1.6"><circle cx="12" cy="12" r="7"/></svg><span class="slot-key">7</span></div>
+            <div class="slot"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#cce4ff" stroke-width="1.6"><path d="M6 18L18 6M6 6l12 12"/></svg><span class="slot-key">8</span></div>
+            <div class="ammo-slot" id="ui-missiles">8/15</div>
+        </div>
+    </div>
+
+    <!-- Joystick Overlay -->
+    <div id="mobile-controls">
+        <div class="joystick-base" id="joystick">
+            <div class="joystick-stick" id="joystick-stick"></div>
+        </div>
+    </div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+        import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+        import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+
+        let scene, camera, renderer, composer;
+        let useBloom = false;
+        let shipAnchor, playerShip, thrusterGlowMeshes = [];
+        let dustPoints, dustGeo;
+        let beaconObject, planetClouds, planetAtmosphere, planetSurface;
+        const clock = new THREE.Clock();
+
+        let isPlaying = false;
+        let isGameOver = false;
+
+        // --- Dual-Touch Flight Parameters ---
+        const flightParams = {
+            maxSpeed: 165,
+            maxStrafe: 95,
+            turnSensitivity: 0.12, // ドラッグによる旋回感度
+            autoBankAngle: 0.75,
+            inertia: 8.5,
+            deadzone: 0.1
+        };
+
+        const state = {
+            speed: 0,
+            strafe: 0,
+            pitchRate: 0,
+            yawRate: 0,
+            visualBank: 0,
+            visualPitch: 0,
+            boostAmount: 0,
+            shake: 0,
+            stickX: 0,
+            stickY: 0,
+            stickMag: 0,
+            dragPitch: 0,
+            dragYaw: 0
+        };
+
+        const playerStats = {
+            shield: 100, hull: 100, shieldDelay: 0,
+            xp: 2156, credits: 949, level: 4, wave: 1,
+            missiles: 8, maxMissiles: 15, missileReloadTimer: 0
+        };
+
+        let lasers = [], missiles = [], enemies = [], enemyLasers = [], particles = [], markerPool = [];
+        let fireCooldown = 0, lockTarget = null, lockTime = 0, autoMissileFiredForTarget = false;
+
+        // --- Pointer Events (Dual Touch) ---
+        let joystickPointerId = null;
+        let screenPointerId = null;
+        let lastScreenX = 0, lastScreenY = 0;
+
+        function setupInputs() {
+            const joy = document.getElementById('joystick');
+            const stick = document.getElementById('joystick-stick');
+            const rotArea = document.getElementById('touch-rotation-area');
+            const maxR = 46;
+
+            const updateStick = (clientX, clientY) => {
+                const rect = joy.getBoundingClientRect();
+                const cx = rect.left + rect.width / 2;
+                const cy = rect.top + rect.height / 2;
+                let dx = clientX - cx;
+                let dy = clientY - cy;
+                const dist = Math.hypot(dx, dy);
+                if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
+                stick.style.transform = `translate(${dx}px, ${dy}px)`;
+                state.stickX = dx / maxR;
+                state.stickY = -(dy / maxR); // Up is positive Y
+                state.stickMag = Math.min(1, dist / maxR);
+            };
+
+            const resetStick = () => {
+                joystickPointerId = null;
+                stick.style.transform = 'translate(0px, 0px)';
+                state.stickX = 0; state.stickY = 0; state.stickMag = 0;
+            };
+
+            // Document-level event listeners for robust multi-touch
+            document.addEventListener('pointerdown', (e) => {
+                if (!isPlaying) return;
+
+                // Joystick Area
+                if (e.target.closest('#joystick') && joystickPointerId === null) {
+                    joystickPointerId = e.pointerId;
+                    try { joy.setPointerCapture(e.pointerId); } catch (_) {}
+                    updateStick(e.clientX, e.clientY);
+                }
+                // Rotation Area
+                else if (e.target === rotArea && screenPointerId === null) {
+                    screenPointerId = e.pointerId;
+                    lastScreenX = e.clientX;
+                    lastScreenY = e.clientY;
+                    try { rotArea.setPointerCapture(e.pointerId); } catch (_) {}
+                }
+            });
+
+            document.addEventListener('pointermove', (e) => {
+                if (!isPlaying) return;
+                if (e.pointerId === joystickPointerId) {
+                    e.preventDefault();
+                    updateStick(e.clientX, e.clientY);
+                } else if (e.pointerId === screenPointerId) {
+                    e.preventDefault();
+                    const dx = e.clientX - lastScreenX;
+                    const dy = e.clientY - lastScreenY;
+                    lastScreenX = e.clientX;
+                    lastScreenY = e.clientY;
+                    state.dragYaw = THREE.MathUtils.clamp(
+                        state.dragYaw - dx * flightParams.turnSensitivity * 0.3,
+                        -1.8,
+                        1.8
+                    );
+                    state.dragPitch = THREE.MathUtils.clamp(
+                        state.dragPitch - dy * flightParams.turnSensitivity * 0.3,
+                        -1.8,
+                        1.8
+                    );
+                }
+            });
+
+            document.addEventListener('pointerup', (e) => {
+                if (e.pointerId === joystickPointerId) resetStick();
+                if (e.pointerId === screenPointerId) screenPointerId = null;
+            });
+
+            document.addEventListener('pointercancel', (e) => {
+                if (e.pointerId === joystickPointerId) resetStick();
+                if (e.pointerId === screenPointerId) screenPointerId = null;
+            });
+
+            window.addEventListener('blur', () => {
+                resetStick();
+                screenPointerId = null;
+                state.dragPitch = 0;
+                state.dragYaw = 0;
+            });
+        }
+
+        // --- Three.js Setup & Gen ---
+        function createPlanetTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 2048; canvas.height = 1024;
+            const ctx = canvas.getContext('2d');
+            const ocean = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            ocean.addColorStop(0, '#4e9bb1');
+            ocean.addColorStop(0.16, '#176889');
+            ocean.addColorStop(0.48, '#0b4d79');
+            ocean.addColorStop(0.82, '#12678b');
+            ocean.addColorStop(1, '#69aebe');
+            ctx.fillStyle = ocean;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            let seed = 8917;
+            const random = () => {
+                seed = (seed * 1664525 + 1013904223) >>> 0;
+                return seed / 4294967296;
+            };
+            const landColors = ['#568b57', '#78a163', '#a7a56c', '#c2a876'];
+            for (let i = 0; i < 52; i++) {
+                const cx = random() * canvas.width;
+                const cy = 120 + random() * 780;
+                const rx = 45 + random() * 175;
+                const ry = 28 + random() * 105;
+                const points = 32;
+                ctx.beginPath();
+                for (let j = 0; j <= points; j++) {
+                    const angle = (j / points) * Math.PI * 2;
+                    const roughness = 0.86 + random() * 0.28;
+                    const x = cx + Math.cos(angle) * rx * roughness;
+                    const y = cy + Math.sin(angle) * ry * roughness;
+                    if (j === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+                }
+                ctx.closePath();
+                ctx.fillStyle = landColors[Math.floor(random() * landColors.length)];
+                ctx.fill();
+                ctx.strokeStyle = 'rgba(220, 207, 151, 0.48)';
+                ctx.lineWidth = 6 + random() * 10;
+                ctx.stroke();
+                ctx.fillStyle = 'rgba(27, 73, 65, 0.2)';
+                ctx.beginPath();
+                ctx.ellipse(cx + rx * 0.1, cy + ry * 0.15, rx * 0.42, ry * 0.28, random(), 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            for (const [y, height] of [[0, 92], [canvas.height - 92, 92]]) {
+                const cap = ctx.createLinearGradient(0, y, 0, y + height);
+                cap.addColorStop(0, 'rgba(239, 250, 255, 0.96)');
+                cap.addColorStop(1, 'rgba(235, 249, 255, 0)');
+                ctx.fillStyle = cap;
+                ctx.fillRect(0, y, canvas.width, height);
+            }
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.colorSpace = THREE.SRGBColorSpace;
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.ClampToEdgeWrapping;
+            return tex;
+        }
+
+        function createCloudTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 1024; canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+            let seed = 412;
+            const random = () => {
+                seed = (seed * 1103515245 + 12345) >>> 0;
+                return seed / 4294967296;
+            };
+            for (let i = 0; i < 190; i++) {
+                const x = random() * canvas.width;
+                const y = 55 + random() * 400;
+                const rx = 10 + random() * 48;
+                const ry = 4 + random() * 16;
+                const cloud = ctx.createRadialGradient(x, y, 1, x, y, rx);
+                cloud.addColorStop(0, `rgba(255,255,255,${0.28 + random() * 0.3})`);
+                cloud.addColorStop(1, 'rgba(255,255,255,0)');
+                ctx.fillStyle = cloud;
+                ctx.beginPath();
+                ctx.ellipse(x, y, rx, ry, (random() - 0.5) * 0.35, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        function init() {
+            scene = new THREE.Scene();
+            scene.fog = new THREE.FogExp2(0x030a18, 0.00018);
+            camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.5, 25000);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.15;
+            document.body.appendChild(renderer.domElement);
+
+            try {
+                composer = new EffectComposer(renderer);
+                composer.addPass(new RenderPass(scene, camera));
+                composer.addPass(new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.95, 0.45, 0.28));
+                useBloom = true;
+            } catch (e) { useBloom = false; }
+
+            scene.add(new THREE.HemisphereLight(0x6ec6ff, 0x0c1424, 1.1));
+            const sun = new THREE.DirectionalLight(0xfff1dd, 2.6); sun.position.set(4500, 2200, -3500); scene.add(sun);
+            const planetBounce = new THREE.DirectionalLight(0x3ab0ff, 1.2); planetBounce.position.set(1200, -1500, -4000); scene.add(planetBounce);
+
+            buildEnvironment(); buildPlayerShip(); spawnWave(6); setupInputs();
+
+            document.getElementById('start-btn').addEventListener('click', () => {
+                if (isGameOver) resetGame();
+                document.getElementById('start-screen').style.display = 'none';
+                document.getElementById('hud').style.display = 'block';
+                document.getElementById('mobile-controls').style.display = 'block';
+                document.getElementById('touch-rotation-area').style.display = 'block';
+                isPlaying = true; clock.start();
+            });
+
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+                if (composer) composer.setSize(window.innerWidth, window.innerHeight);
+            });
+            renderer.setAnimationLoop(animate);
+        }
+
+        function buildEnvironment() {
+            const planetGroup = new THREE.Group();
+            planetGroup.position.set(1100, -1650, -5600);
+            scene.add(planetGroup);
+            const planetGeometry = new THREE.SphereGeometry(3200, 96, 64);
+            planetSurface = new THREE.Mesh(planetGeometry, new THREE.MeshStandardMaterial({
+                map: createPlanetTexture(), roughness: 0.92, metalness: 0.02
+            }));
+            planetGroup.add(planetSurface);
+
+            planetClouds = new THREE.Mesh(
+                new THREE.SphereGeometry(3220, 72, 48),
+                new THREE.MeshStandardMaterial({
+                    map: createCloudTexture(), color: 0xd8f4ff, transparent: true,
+                    opacity: 0.58, depthWrite: false, roughness: 1
+                })
+            );
+            planetGroup.add(planetClouds);
+
+            planetAtmosphere = new THREE.Mesh(
+                new THREE.SphereGeometry(3275, 64, 48),
+                new THREE.ShaderMaterial({
+                    vertexShader: `
+                        varying vec3 vNormal;
+                        varying vec3 vViewPosition;
+                        void main() {
+                            vec4 viewPosition = modelViewMatrix * vec4(position, 1.0);
+                            vNormal = normalize(normalMatrix * normal);
+                            vViewPosition = -viewPosition.xyz;
+                            gl_Position = projectionMatrix * viewPosition;
+                        }
+                    `,
+                    fragmentShader: `
+                        varying vec3 vNormal;
+                        varying vec3 vViewPosition;
+                        void main() {
+                            float rim = pow(1.0 - max(dot(normalize(vNormal), normalize(vViewPosition)), 0.0), 3.2);
+                            gl_FragColor = vec4(0.16, 0.48, 0.78, rim * 0.42);
+                        }
+                    `,
+                    blending: THREE.AdditiveBlending,
+                    side: THREE.BackSide,
+                    transparent: true,
+                    depthWrite: false
+                })
+            );
+            planetGroup.add(planetAtmosphere);
+
+            const starGeo = new THREE.BufferGeometry();
+            const starPos = new Float32Array(3200 * 3);
+            for (let i = 0; i < 3200 * 3; i++) starPos[i] = (Math.random() - 0.5) * 18000;
+            starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+            scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xe6f4ff, size: 2.8, transparent: true, opacity: 0.9 })));
+
+            dustGeo = new THREE.BufferGeometry();
+            const dustPos = new Float32Array(450 * 3);
+            for (let i = 0; i < 450; i++) { dustPos[i*3] = (Math.random() - 0.5) * 260; dustPos[i*3+1] = (Math.random() - 0.5) * 180; dustPos[i*3+2] = (Math.random() - 0.5) * 280; }
+            dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+            dustPoints = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: 0x9ceaff, size: 0.85, transparent: true, opacity: 0.65 })); scene.add(dustPoints);
+
+            const astGeo = new THREE.DodecahedronGeometry(1, 1);
+            const astMat = new THREE.MeshStandardMaterial({ color: 0x5c6876, roughness: 0.88, metalness: 0.15 });
+            const astInst = new THREE.InstancedMesh(astGeo, astMat, 130);
+            const dummy = new THREE.Object3D();
+            for (let i = 0; i < 130; i++) {
+                dummy.position.set((Math.random() - 0.5) * 3200, (Math.random() - 0.5) * 1400, -200 - Math.random() * 4200);
+                const s = 8 + Math.random() * 38; dummy.scale.set(s, s * (0.7 + Math.random() * 0.6), s);
+                dummy.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, 0);
+                dummy.updateMatrix(); astInst.setMatrixAt(i, dummy.matrix);
+            }
+            scene.add(astInst);
+
+            beaconObject = new THREE.Mesh(new THREE.OctahedronGeometry(14, 0), new THREE.MeshBasicMaterial({ color: 0xffd859, wireframe: true }));
+            beaconObject.position.set(180, 60, -1400); scene.add(beaconObject);
+        }
+
+        function buildPlayerShip() {
+            shipAnchor = new THREE.Group(); scene.add(shipAnchor);
+            playerShip = new THREE.Group(); shipAnchor.add(playerShip);
+
+            const armorMat = new THREE.MeshStandardMaterial({ color: 0x526273, metalness: 0.62, roughness: 0.3 });
+            const edgeMat = new THREE.MeshStandardMaterial({ color: 0xc49b3b, metalness: 0.72, roughness: 0.3 });
+            const darkMat = new THREE.MeshStandardMaterial({ color: 0x263344, metalness: 0.62, roughness: 0.34 });
+            const glassMat = new THREE.MeshPhysicalMaterial({
+                color: 0x4ab9e8, metalness: 0.45, roughness: 0.12,
+                clearcoat: 1, clearcoatRoughness: 0.08, emissive: 0x061d32
+            });
+            const glowMat = new THREE.MeshBasicMaterial({ color: 0xff9b2e });
+
+            const planform = new THREE.Shape();
+            planform.moveTo(0, -7.3);
+            planform.lineTo(0.72, -4.2);
+            planform.lineTo(1.32, -2.6);
+            planform.lineTo(6.1, 0.2);
+            planform.lineTo(6.65, 1.05);
+            planform.lineTo(6.1, 1.45);
+            planform.lineTo(2.2, 0.55);
+            planform.lineTo(1.65, 4.65);
+            planform.lineTo(0, 5.75);
+            planform.lineTo(-1.65, 4.65);
+            planform.lineTo(-2.2, 0.55);
+            planform.lineTo(-6.1, 1.45);
+            planform.lineTo(-6.65, 1.05);
+            planform.lineTo(-6.1, 0.2);
+            planform.lineTo(-1.32, -2.6);
+            planform.lineTo(-0.72, -4.2);
+            planform.closePath();
+            const wing = new THREE.Mesh(new THREE.ExtrudeGeometry(planform, {
+                depth: 0.36, bevelEnabled: true, bevelSegments: 2, steps: 1, bevelSize: 0.11, bevelThickness: 0.08
+            }), armorMat);
+            wing.rotation.x = Math.PI / 2;
+            wing.position.y = 0.22;
+            playerShip.add(wing);
+
+            const fuselage = new THREE.Mesh(new THREE.ConeGeometry(1.12, 10.2, 8, 1), darkMat);
+            fuselage.rotation.x = -Math.PI / 2;
+            fuselage.position.set(0, 0.12, -0.55);
+            playerShip.add(fuselage);
+
+            const dorsalSpine = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.22, 5.2), edgeMat);
+            dorsalSpine.position.set(0, 0.91, -0.1);
+            playerShip.add(dorsalSpine);
+            const canopy = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), glassMat);
+            canopy.scale.set(0.55, 0.3, 1.12);
+            canopy.position.set(0, 0.69, -1.55);
+            playerShip.add(canopy);
+
+            const addPanel = (w, h, d, x, y, z, material, rotationY = 0) => {
+                const panel = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+                panel.position.set(x, y, z);
+                panel.rotation.y = rotationY;
+                playerShip.add(panel);
+                return panel;
+            };
+            for (const side of [-1, 1]) {
+                addPanel(2.85, 0.075, 0.13, side * 3.65, 0.33, 0.15, edgeMat, side * -0.48);
+                addPanel(1.65, 0.045, 0.1, side * 2.85, 0.4, -0.72, new THREE.MeshBasicMaterial({ color: 0x45dfff }), side * 0.2);
+                addPanel(0.14, 0.11, 1.65, side * 5.08, 0.35, 0.85, darkMat, side * -0.12);
+                addPanel(0.09, 0.035, 0.8, side * 5.6, 0.41, 0.94, new THREE.MeshBasicMaterial({ color: 0x38dfff }));
+
+                const engine = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.52, 1.75, 12), darkMat);
+                engine.rotation.x = Math.PI / 2;
+                engine.position.set(side * 0.78, -0.16, 2.35);
+                playerShip.add(engine);
+                const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.31, 0.4, 0.32, 12), edgeMat);
+                nozzle.rotation.x = Math.PI / 2;
+                nozzle.position.set(side * 0.78, -0.16, 3.35);
+                playerShip.add(nozzle);
+                const glow = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.29, 0.5, 12), glowMat.clone());
+                glow.rotation.x = Math.PI / 2;
+                glow.position.set(side * 0.78, -0.16, 3.57);
+                playerShip.add(glow);
+                thrusterGlowMeshes.push(glow);
+            }
+
+            for (const side of [-1, 1]) {
+                const fin = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.82, 1.15), edgeMat);
+                fin.position.set(side * 1.18, 0.48, 3.3);
+                fin.rotation.z = side * -0.2;
+                playerShip.add(fin);
+            }
+            for (const [x, y] of [[-0.42, 0.42], [0.42, 0.42], [-0.42, -0.42]]) {
+                const auxiliary = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.19, 0.36, 10), glowMat.clone());
+                auxiliary.rotation.x = Math.PI / 2;
+                auxiliary.position.set(x, y, 3.18);
+                playerShip.add(auxiliary);
+                thrusterGlowMeshes.push(auxiliary);
+            }
+            camera.position.set(0, 4.2, 14.5);
+        }
+
+        function spawnWave(count) {
+            for (let i = 0; i < count; i++) {
+                const enemy = new THREE.Group();
+                const body = new THREE.Mesh(new THREE.ConeGeometry(1.7, 7.5, 4), new THREE.MeshStandardMaterial({ color: 0x262b33 })); body.rotation.x = -Math.PI / 2;
+                const wings = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.32, 2.2), new THREE.MeshStandardMaterial({ color: 0xcc2233 })); wings.position.set(0, 0, 1.2);
+                const glow = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.4, 8), new THREE.MeshBasicMaterial({ color: 0xff3344 })); glow.rotation.x = Math.PI / 2; glow.position.set(0, 0, 3.8);
+                enemy.add(body, wings, glow);
+                const laneX = ((i % 3) - 1) * 82 + (Math.random() - 0.5) * 24;
+                const laneY = (Math.floor(i / 3) === 0 ? -32 : 32) + (Math.random() - 0.5) * 18;
+                const forwardOffset = 300 + Math.random() * 65;
+                const localSpawn = new THREE.Vector3(laneX, laneY, -forwardOffset).applyQuaternion(shipAnchor.quaternion);
+                enemy.position.copy(shipAnchor.position).add(localSpawn);
+                scene.add(enemy);
+                enemies.push({
+                    mesh: enemy, hp: 4, lastFire: 0.8 + Math.random() * 1.6,
+                    laneX, laneY, forwardOffset, followRate: 14
+                });
+            }
+        }
+
+        function curveInput(v, deadzone) {
+            const av = Math.abs(v); if (av < deadzone) return 0;
+            return Math.sign(v) * Math.pow((av - deadzone) / (1 - deadzone), 1.45);
+        }
+
+        function firePlayerLasers(targetObj) {
+            const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(shipAnchor.quaternion);
+            if (targetObj) fwd.lerp(new THREE.Vector3().subVectors(targetObj.mesh.position, shipAnchor.position).normalize(), 0.28).normalize();
+            const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, -1), fwd);
+            for (const offsetX of [-3.6, 3.6]) {
+                const l = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 11, 6).rotateX(Math.PI/2), new THREE.MeshBasicMaterial({ color: 0x33f0ff }));
+                l.position.copy(shipAnchor.position).add(new THREE.Vector3(offsetX, 0, -2.5).applyQuaternion(shipAnchor.quaternion));
+                l.quaternion.copy(q); scene.add(l); lasers.push({ mesh: l, vel: fwd.clone().multiplyScalar(880), life: 1.4 });
+            }
+        }
+
+        function fireHomingMissile(targetObj) {
+            if (playerStats.missiles <= 0 || !targetObj) return;
+            playerStats.missiles--; document.getElementById('ui-missiles').textContent = `${playerStats.missiles}/${playerStats.maxMissiles}`;
+            playerStats.missileReloadTimer = 4.0;
+            const m = new THREE.Mesh(new THREE.ConeGeometry(0.32, 2.2, 6).rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({ color: 0xffb347 }));
+            m.position.copy(shipAnchor.position).add(new THREE.Vector3(0, -1.2, -1.5).applyQuaternion(shipAnchor.quaternion));
+            m.quaternion.copy(shipAnchor.quaternion); scene.add(m); missiles.push({ mesh: m, target: targetObj, speed: 240, life: 4.5 });
+        }
+
+        function resetGame() {
+            isGameOver = false; playerStats.shield = 100; playerStats.hull = 100; playerStats.missiles = 8; playerStats.wave = 1;
+            playerStats.shieldDelay = 0; playerStats.missileReloadTimer = 0;
+            [...enemies, ...lasers, ...missiles, ...enemyLasers].forEach(x => scene.remove(x.mesh));
+            enemies = []; lasers = []; missiles = []; enemyLasers = [];
+            for (const p of particles) scene.remove(p.mesh);
+            particles = [];
+            shipAnchor.position.set(0,0,0); shipAnchor.quaternion.identity(); spawnWave(6);
+            camera.position.set(0, 4.2, 14.5);
+            camera.quaternion.identity();
+            lockTarget = null; lockTime = 0; autoMissileFiredForTarget = false; fireCooldown = 0;
+            state.speed = 0; state.strafe = 0;
+            state.pitchRate = 0; state.yawRate = 0;
+            state.dragPitch = 0; state.dragYaw = 0;
+            state.visualBank = 0; state.shake = 0;
+            state.boostAmount = 0; state.stickX = 0; state.stickY = 0; state.stickMag = 0;
+            document.getElementById('ui-missiles').textContent = `8/15`;
+            document.getElementById('ui-shield-fill').style.width = '100%';
+            document.getElementById('ui-hull-fill').style.width = '100%';
+            document.querySelector('#start-screen h1').textContent = 'STELLAR AEGIS';
+            document.getElementById('start-btn').textContent = 'Launch';
+            document.getElementById('ui-wave').textContent = 'WAVE 1 · HOSTILES: 6';
+        }
+
+        function updateMarkers() {
+            const layer = document.getElementById('markers-layer'); let idx = 0;
+            const project = (pos) => { const v = pos.clone().project(camera); return v.z > 1 ? null : { x: (v.x*0.5+0.5)*window.innerWidth, y: (-v.y*0.5+0.5)*window.innerHeight }; };
+
+            let nearestDist = Infinity;
+            for (const e of enemies) {
+                const dist = shipAnchor.position.distanceTo(e.mesh.position);
+                if (dist < nearestDist) nearestDist = dist;
+                const p = project(e.mesh.position);
+                if (p && p.x > 0 && p.x < window.innerWidth && p.y > 0 && p.y < window.innerHeight) {
+                    if (!markerPool[idx]) { const el = document.createElement('div'); el.className = 'target-marker'; el.innerHTML = `<div></div><div class="marker-dist"></div>`; layer.appendChild(el); markerPool[idx] = el; }
+                    const el = markerPool[idx++]; el.style.display = 'flex'; el.style.left = `${p.x}px`; el.style.top = `${p.y}px`;
+                    el.firstChild.className = e === lockTarget ? 'marker-enemy locked' : 'marker-enemy';
+                    el.lastChild.textContent = `${(dist/1000).toFixed(1)}km`;
+                }
+            }
+            for (let i = idx; i < markerPool.length; i++) markerPool[i].style.display = 'none';
+            document.getElementById('ui-nearby-dist').textContent = Number.isFinite(nearestDist) ? `${(nearestDist/1000).toFixed(1)}km` : '—';
+        }
+
+        function createExplosion(pos, colorHex, count) {
+            const pArr = new Float32Array(count * 3), vels = [];
+            for (let i = 0; i < count; i++) { pArr[i*3]=pos.x; pArr[i*3+1]=pos.y; pArr[i*3+2]=pos.z; vels.push(new THREE.Vector3(Math.random()-0.5,Math.random()-0.5,Math.random()-0.5).normalize().multiplyScalar(45+Math.random()*150)); }
+            const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pArr, 3));
+            const pMesh = new THREE.Points(geo, new THREE.PointsMaterial({ color: colorHex, size: 3.6, transparent: true, opacity: 1 }));
+            scene.add(pMesh); particles.push({ mesh: pMesh, vels, life: 1.0 });
+        }
+
+        function animate() {
+            const dt = Math.min(clock.getDelta(), 0.08);
+
+            if (isPlaying && !isGameOver) {
+                // 1. スティック入力による移動(Translation) & Strafe
+                const isBoosting = state.stickY > 0.8;
+                const targetZ = curveInput(state.stickY, flightParams.deadzone) * flightParams.maxSpeed;
+                const targetX = curveInput(state.stickX, flightParams.deadzone) * flightParams.maxStrafe;
+
+                state.speed = THREE.MathUtils.lerp(state.speed, targetZ, dt * 3.2);
+                state.strafe = THREE.MathUtils.lerp(state.strafe, targetX, dt * 3.2);
+                state.boostAmount = THREE.MathUtils.lerp(state.boostAmount, isBoosting ? 1 : 0, dt * 4.5);
+
+                const speedFill = document.getElementById('ui-speed-fill');
+                speedFill.style.width = `${Math.min(100, (Math.abs(state.speed) / flightParams.maxSpeed) * 100)}%`;
+                speedFill.style.backgroundColor = isBoosting ? '#ffb347' : '#00ffff';
+                document.getElementById('ui-speed-text').textContent = Math.round(Math.abs(state.speed));
+
+                // 2. 1本指スワイプでピッチ/ヨー
+                state.pitchRate = THREE.MathUtils.lerp(state.pitchRate, state.dragPitch, dt * flightParams.inertia);
+                state.yawRate = THREE.MathUtils.lerp(state.yawRate, state.dragYaw, dt * flightParams.inertia);
+
+                const qPitch = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), state.pitchRate * dt);
+                const qYaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), state.yawRate * dt);
+                shipAnchor.quaternion.multiply(qYaw).multiply(qPitch).normalize();
+
+                // 入力減衰
+                state.dragPitch = THREE.MathUtils.lerp(state.dragPitch, 0, dt * 8.5);
+                state.dragYaw = THREE.MathUtils.lerp(state.dragYaw, 0, dt * 8.5);
+
+                // 水平基準へ穏やかにロール補正 (スワイプしていない時)
+                if (Math.abs(state.pitchRate) < 0.1 && Math.abs(state.yawRate) < 0.1) {
+                    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(shipAnchor.quaternion);
+                    const flatUp = new THREE.Vector3(0, 1, 0);
+                    if (Math.abs(fwd.y) < 0.92) {
+                        const right = new THREE.Vector3().crossVectors(fwd, flatUp).normalize();
+                        const levelUp = new THREE.Vector3().crossVectors(right, fwd).normalize();
+                        const mat = new THREE.Matrix4().lookAt(new THREE.Vector3(0, 0, 0), fwd, levelUp);
+                        const levelQ = new THREE.Quaternion().setFromRotationMatrix(mat);
+                        shipAnchor.quaternion.slerp(levelQ, dt * 1.15);
+                    }
+                }
+
+                // 見た目用バンク
+                state.visualBank = THREE.MathUtils.lerp(state.visualBank, state.yawRate * -0.5 * flightParams.autoBankAngle, dt * 6.5);
+                playerShip.rotation.z = state.visualBank;
+
+                // スラスター発光
+                for (const glow of thrusterGlowMeshes) {
+                    glow.scale.set(1, 0.85 + state.boostAmount * 0.95, 1);
+                    glow.material.color.setHex(isBoosting ? 0xffe066 : 0xff9b2e);
+                }
+
+                // 移動適用
+                shipAnchor.translateZ(-state.speed * dt);
+                shipAnchor.translateX(state.strafe * dt);
+
+                if (dustPoints) {
+                    const positions = dustGeo.attributes.position.array;
+                    for (let i = 0; i < 450; i++) {
+                        let px = positions[i*3] - shipAnchor.position.x;
+                        let py = positions[i*3+1] - shipAnchor.position.y;
+                        let pz = positions[i*3+2] - shipAnchor.position.z;
+
+                        // 宇宙塵をプレイヤーの周囲にループさせてスピード感を演出
+                        if (px > 130) positions[i*3] -= 260; else if (px < -130) positions[i*3] += 260;
+                        if (py > 90) positions[i*3+1] -= 180; else if (py < -90) positions[i*3+1] += 180;
+                        if (pz > 140) positions[i*3+2] -= 280; else if (pz < -140) positions[i*3+2] += 280;
+                    }
+                    dustGeo.attributes.position.needsUpdate = true;
+                }
+
+                // 3. カメラ追従
+                const idealPos = new THREE.Vector3(0, 4.1, 13.8 + state.boostAmount * 2.2).applyMatrix4(shipAnchor.matrixWorld);
+                camera.position.lerp(idealPos, dt * 5.8);
+                if (state.shake > 0) { camera.position.x += (Math.random()-0.5)*state.shake; camera.position.y += (Math.random()-0.5)*state.shake; state.shake *= 0.86; }
+                const targetCamQ = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(camera.position, new THREE.Vector3(0, 0, -65).applyMatrix4(shipAnchor.matrixWorld), shipAnchor.up));
+                camera.quaternion.slerp(targetCamQ, dt * 7.8);
+
+                // 4. スマート照準 & 自動射撃
+                const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(shipAnchor.quaternion);
+                let bestEnemy = null, bestAngle = 0.28;
+                for (const e of enemies) {
+                    const toE = new THREE.Vector3().subVectors(e.mesh.position, shipAnchor.position);
+                    if (toE.length() > 1100) continue;
+                    const ang = fwd.angleTo(toE.normalize());
+                    if (ang < bestAngle) { bestAngle = ang; bestEnemy = e; }
+                }
+
+                const retInner = document.getElementById('ui-reticle-inner');
+                if (bestEnemy) {
+                    retInner.classList.add('locked');
+                    if (lockTarget !== bestEnemy) { lockTarget = bestEnemy; lockTime = 0; autoMissileFiredForTarget = false; } else lockTime += dt;
+                    if (fireCooldown <= 0) { firePlayerLasers(bestEnemy); fireCooldown = 0.14; }
+                    if (lockTime >= 1.15 && !autoMissileFiredForTarget) { fireHomingMissile(bestEnemy); autoMissileFiredForTarget = true; }
+                } else { retInner.classList.remove('locked'); lockTarget = null; }
+                if (fireCooldown > 0) fireCooldown -= dt;
+
+                // 5. ミサイルリロード・弾薬処理・衝突
+                for (let i = lasers.length - 1; i >= 0; i--) {
+                    const l = lasers[i]; l.mesh.position.addScaledVector(l.vel, dt); l.life -= dt;
+                    let hit = false;
+                    for (let j = enemies.length - 1; j >= 0; j--) {
+                        if (l.mesh.position.distanceTo(enemies[j].mesh.position) < 9.5) {
+                            enemies[j].hp--; hit = true; createExplosion(l.mesh.position, 0x66e0ff, 6);
+                            if (enemies[j].hp <= 0) {
+                                createExplosion(enemies[j].mesh.position, 0xff7722, 42); state.shake = 1.6;
+                                scene.remove(enemies[j].mesh); enemies.splice(j, 1);
+                            } break;
+                        }
+                    }
+                    if (hit || l.life <= 0) { scene.remove(l.mesh); lasers.splice(i, 1); }
+                }
+
+                for (let i = missiles.length - 1; i >= 0; i--) {
+                    const m = missiles[i]; m.life -= dt;
+                    if (m.target && enemies.includes(m.target)) { m.mesh.quaternion.slerp(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,-1), new THREE.Vector3().subVectors(m.target.mesh.position, m.mesh.position).normalize()), dt * 6.5); }
+                    m.mesh.translateZ(-m.speed * dt);
+                    let exp = false;
+                    for (let j = enemies.length - 1; j >= 0; j--) {
+                        if (m.mesh.position.distanceTo(enemies[j].mesh.position) < 12) {
+                            createExplosion(enemies[j].mesh.position, 0xffaa33, 56); state.shake = 2.4;
+                            scene.remove(enemies[j].mesh); enemies.splice(j, 1); exp = true; break;
+                        }
+                    }
+                    if (exp || m.life <= 0) { scene.remove(m.mesh); missiles.splice(i, 1); }
+                }
+
+                for (const e of enemies) {
+                    const toP = new THREE.Vector3().subVectors(shipAnchor.position, e.mesh.position);
+                    const dir = toP.clone().normalize();
+                    e.mesh.quaternion.slerp(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,-1), dir), dt * 4.2);
+                    const formationTarget = new THREE.Vector3(
+                        e.laneX,
+                        e.laneY,
+                        -e.forwardOffset
+                    ).applyQuaternion(shipAnchor.quaternion).add(shipAnchor.position);
+                    e.mesh.position.lerp(formationTarget, 1 - Math.exp(-e.followRate * dt));
+                    if (toP.length() < 460 && e.lastFire <= 0) {
+                        const l = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 9, 6).rotateX(Math.PI/2), new THREE.MeshBasicMaterial({ color: 0xff2b3c }));
+                        l.position.copy(e.mesh.position); l.quaternion.copy(e.mesh.quaternion); scene.add(l); enemyLasers.push({ mesh: l, life: 2.2 }); e.lastFire = 1.15 + Math.random()*1.2;
+                    }
+                    e.lastFire -= dt;
+                }
+
+                for (let i = enemyLasers.length - 1; i >= 0; i--) {
+                    const l = enemyLasers[i]; l.mesh.translateZ(-460 * dt); l.life -= dt;
+                    if (l.mesh.position.distanceTo(shipAnchor.position) < 6.2) {
+                        if (playerStats.shield > 0) playerStats.shield = Math.max(0, playerStats.shield - 12); else playerStats.hull = Math.max(0, playerStats.hull - 10);
+                        playerStats.shieldDelay = 3.2; state.shake = 1.2;
+                        const vig = document.getElementById('damage-vignette'); vig.style.opacity = '1'; setTimeout(() => { vig.style.opacity = '0'; }, 140);
+                        scene.remove(l.mesh); enemyLasers.splice(i, 1);
+                        if (playerStats.hull <= 0) { isGameOver = true; document.getElementById('start-screen').style.display = 'flex'; document.querySelector('#start-screen h1').textContent = 'HULL BREACHED'; document.getElementById('start-btn').textContent = 'Retry'; }
+                        continue;
+                    }
+                    if (l.life <= 0) { scene.remove(l.mesh); enemyLasers.splice(i, 1); }
+                }
+
+                if (enemies.length === 0) {
+                    playerStats.wave++;
+                    spawnWave(6);
+                    document.getElementById('ui-wave').textContent = `WAVE ${playerStats.wave} · HOSTILES: 6`;
+                }
+                if (playerStats.shieldDelay > 0) playerStats.shieldDelay -= dt; else if (playerStats.shield < 100) playerStats.shield = Math.min(100, playerStats.shield + dt * 11);
+                document.getElementById('ui-shield-fill').style.width = `${playerStats.shield}%`; document.getElementById('ui-hull-fill').style.width = `${playerStats.hull}%`;
+
+                if (playerStats.missiles < playerStats.maxMissiles) {
+                    playerStats.missileReloadTimer -= dt;
+                    if (playerStats.missileReloadTimer <= 0) {
+                        playerStats.missiles = Math.min(playerStats.maxMissiles, playerStats.missiles + 1);
+                        playerStats.missileReloadTimer = playerStats.missiles < playerStats.maxMissiles ? 4.0 : 0;
+                        document.getElementById('ui-missiles').textContent = `${playerStats.missiles}/${playerStats.maxMissiles}`;
+                    }
+                } else {
+                    playerStats.missileReloadTimer = 0;
+                }
+
+                for (let i = particles.length - 1; i >= 0; i--) {
+                    const p = particles[i]; p.life -= dt * 1.15;
+                    const arr = p.mesh.geometry.attributes.position.array;
+                    for (let j = 0; j < p.vels.length; j++) { arr[j*3] += p.vels[j].x*dt; arr[j*3+1] += p.vels[j].y*dt; arr[j*3+2] += p.vels[j].z*dt; }
+                    p.mesh.geometry.attributes.position.needsUpdate = true; p.mesh.material.opacity = Math.max(0, p.life);
+                    if (p.life <= 0) { scene.remove(p.mesh); particles.splice(i, 1); }
+                }
+
+                updateMarkers();
+            }
+
+            if (planetSurface) planetSurface.rotation.y += dt * 0.003;
+            if (planetClouds) planetClouds.rotation.y += dt * 0.005;
+            if (useBloom && composer) composer.render(); else renderer.render(scene, camera);
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
