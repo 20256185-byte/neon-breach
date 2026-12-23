@@ -1017,7 +1017,10 @@
                 updateMarkers();
             }
 
-            if (starField) starField.position.copy(camera.position);
+            if (starField) {
+                starField.position.copy(camera.position);
+                starField.quaternion.copy(camera.quaternion);
+            }
             if (planetSurface) planetSurface.rotation.y += dt * 0.003;
             if (planetClouds) planetClouds.rotation.y += dt * 0.005;
             if (useBloom && composer) composer.render(); else renderer.render(scene, camera);
